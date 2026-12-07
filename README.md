@@ -1,4 +1,4 @@
-# Aegis-U: GPU-enabled reproducible research package
+# Verify-Before-Unlearn: GPU-enabled reproducible research package
 
 This package implements **pre-unlearning request authentication** backed by
 signed dataset commitments and per-record authorization, and evaluates its
