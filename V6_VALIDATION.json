@@ -1,0 +1,35 @@
+{
+  "release": "V6 memory-aware final research candidate",
+  "created_utc": "2026-11-24T06:33:14.401658+00:00",
+  "environment": "Python 3.13.5; PyTorch 2.10.0+cpu (CUDA GPU NOT available here)",
+  "tests": {
+    "passed": 45,
+    "failed": 0
+  },
+  "smoke": {
+    "single_request_gated_publication": "passed on CPU, digits",
+    "gated_resume_skip": "passed on CPU",
+    "comparative_all_stages": "passed on CPU (digits; 2 shards; 1 epoch)",
+    "comparative_resume_skip": "passed on CPU",
+    "B4_vs_AegisU_latency": "passed on CPU (5 repetitions, no statistical claim)"
+  },
+  "formal": {
+    "tlc_mixed": "passed",
+    "tlc_invalid": "passed",
+    "tlc_allsigned": "passed",
+    "tlc_invalid_membership": "passed",
+    "tamarin": "missing_tool",
+    "tamarin_revocation": "missing_tool",
+    "bounded": "passed"
+  },
+  "not_verified_here": [
+    "NVIDIA GPU full benchmark",
+    "NVIDIA GPU certificate-gated end-to-end",
+    "Tamarin base model execution",
+    "Tamarin dynamic revocation extension",
+    "external adversarial assessment",
+    "proof of distributed end-to-end atomicity"
+  ],
+  "instructions": "README_V6.md and RESEARCH_LIMITATIONS_V6.md",
+  "caution": "Do not equate bounded/model proofs with unqualified security of the deployment."
+}
