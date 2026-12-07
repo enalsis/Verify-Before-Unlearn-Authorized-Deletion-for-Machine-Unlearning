@@ -1,0 +1,70 @@
+{
+  "created_utc": "2026-11-23T09:25:38.631167+00:00",
+  "warning": "Protocol abstraction != computational security proof",
+  "checks": {
+    "tlc_mixed": {
+      "status": "passed",
+      "returncode": 0,
+      "command": [
+        "/usr/bin/java",
+        "-cp",
+        "/home/adil/Adil/Formal Verification Mehod/V5/Aegis_U_V4_2_formal_spec_fixes/aegis_u_v4_2/formal/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-metadir",
+        "/home/adil/Adil/Formal Verification Mehod/V5/Aegis_U_V4_2_formal_spec_fixes/aegis_u_v4_2/results/formal_v4/tlc_mixed_a393725972244bcdab2d309dbe904e59",
+        "-workers",
+        "1",
+        "-config",
+        "AegisUProtocol.cfg",
+        "AegisUProtocol.tla"
+      ],
+      "log": "tlc_mixed.log"
+    },
+    "tlc_invalid": {
+      "status": "passed",
+      "returncode": 0,
+      "command": [
+        "/usr/bin/java",
+        "-cp",
+        "/home/adil/Adil/Formal Verification Mehod/V5/Aegis_U_V4_2_formal_spec_fixes/aegis_u_v4_2/formal/tools/tla2tools.jar",
+        "tlc2.TLC",
+        "-metadir",
+        "/home/adil/Adil/Formal Verification Mehod/V5/Aegis_U_V4_2_formal_spec_fixes/aegis_u_v4_2/results/formal_v4/tlc_invalid_0d734e1bb1e44a01af556aaae1e47e43",
+        "-workers",
+        "1",
+        "-config",
+        "AegisUProtocol_AuthFail.cfg",
+        "AegisUProtocol.tla"
+      ],
+      "log": "tlc_invalid.log"
+    },
+    "tamarin": {
+      "status": "passed",
+      "returncode": 0,
+      "command": [
+        "/home/linuxbrew/.linuxbrew/bin/tamarin-prover",
+        "--prove",
+        "--heuristic=s",
+        "AegisUProtocol.spthy"
+      ],
+      "log": "tamarin.log",
+      "lemmas": {
+        "admission_has_submission": true,
+        "execution_has_admission": true,
+        "admission_injective_per_nonce": true,
+        "execution_single_use": true,
+        "executable_trace_exists": true
+      }
+    },
+    "bounded": {
+      "status": "passed",
+      "returncode": 0,
+      "command": [
+        "/home/adil/anaconda3/bin/python",
+        "bounded_model.py"
+      ],
+      "log": "bounded.log"
+    }
+  },
+  "complete": true
+}

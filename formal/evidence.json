@@ -1,0 +1,23 @@
+{
+  "generated_utc": "2026-11-23T08:54:08.713059+00:00",
+  "checks": {
+    "bounded_python": {
+      "status": "passed",
+      "returncode": 0,
+      "command": [
+        "/opt/pyvenv/bin/python",
+        "bounded_model.py"
+      ],
+      "stdout_tail": "{\n  \"correct_protocol\": {\n    \"safe\": true,\n    \"states\": 42,\n    \"transitions\": 57,\n    \"violations\": [],\n    \"counterexample\": null\n  },\n  \"unsafe_mutant\": {\n    \"safe\": false,\n    \"states\": 44,\n    \"transitions\": 59,\n    \"violations\": [\n      \"execution_after_revocation\"\n    ],\n    \"counterexample\": [\n      \"submit(auth=True,member=True,target=0,epoch=1)\",\n      \"admit\",\n      \"revoke\",\n      \"execute\"\n    ]\n  },\n  \"scope\": \"exhaustive finite state abstraction; assumes ideal signature and provenance checks\"\n}\n",
+      "stderr_tail": ""
+    },
+    "tamarin_parse_and_prove": {
+      "status": "not_available",
+      "reason": "tamarin-prover not installed"
+    },
+    "tlc_multi": {
+      "status": "not_available",
+      "reason": "set TLC_JAR to your tlc.jar and install java"
+    }
+  }
+}

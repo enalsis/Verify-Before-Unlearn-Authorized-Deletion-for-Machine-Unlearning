@@ -1,0 +1,83 @@
+theory AegisURevocation
+begin
+/* Experimental extension: symbolic, dynamically revocable authorization.
+   Trusted initial registry ownership/provenance and honest key issuance are
+   explicit assumptions. Linear AuthState prevents concurrent execute and
+   revoke transitions from both consuming the same active epoch. */
+builtins: signing, hashing
+
+rule Register:
+  [ Fr(~usk), Fr(~ask), Fr(~record), Fr(~model), Fr(~epoch) ]
+  -->
+  [ !UserKey(~usk), !AdmissionKey(~ask),
+    !Owner(pk(~usk),~record,~model),
+    !Provenance(~record,~model),
+    AuthState(pk(~usk),~record,~model,~epoch),
+    Out(pk(~usk)), Out(pk(~ask)) ]
+
+rule SignedSubmission:
+  [ !UserKey(usk), !Owner(pk(usk),record,model), Fr(~nonce) ]
+  --[ Submitted(pk(usk),record,model,~nonce) ]->
+  [ Out(<pk(usk),record,model,~nonce,
+          sign(<pk(usk),record,model,~nonce>,usk)>),
+    Outstanding(pk(usk),record,model,~nonce) ]
+
+rule Admit:
+  [ In(<pub,record,model,nonce,sig>),
+    Outstanding(pub,record,model,nonce),
+    AuthState(pub,record,model,epoch),
+    !Owner(pub,record,model), !Provenance(record,model),
+    !AdmissionKey(ask), Fr(~job) ]
+  --[ Eq(verify(sig,<pub,record,model,nonce>,pub),true),
+      Admitted(pub,record,model,nonce,~job,epoch) ]->
+  [ AuthState(pub,record,model,epoch),
+    ExecuteToken(pub,record,model,nonce,~job,epoch),
+    Out(<~job,sign(<pub,record,model,nonce,~job,epoch>,ask)>) ]
+
+rule Execute:
+  [ In(<job,certsig>),
+    ExecuteToken(pub,record,model,nonce,job,epoch),
+    AuthState(pub,record,model,epoch), !AdmissionKey(ask) ]
+  --[ Eq(verify(certsig,<pub,record,model,nonce,job,epoch>,pk(ask)),true),
+      Executed(pub,record,model,nonce,job,epoch) ]->
+  [ AuthState(pub,record,model,epoch) ]
+
+rule Revoke:
+  [ AuthState(pub,record,model,epoch) ]
+  --[ Revoked(pub,record,model,epoch) ]-> []
+
+restriction Equality:
+  "All x y #i. Eq(x,y) @i ==> x = y"
+
+lemma admission_has_submission:
+  "All pub record model nonce job epoch #i.
+    Admitted(pub,record,model,nonce,job,epoch) @i
+    ==> (Ex #j. Submitted(pub,record,model,nonce) @j & #j < #i)"
+
+lemma execution_has_admission:
+  "All pub record model nonce job epoch #i.
+    Executed(pub,record,model,nonce,job,epoch) @i
+    ==> (Ex #j. Admitted(pub,record,model,nonce,job,epoch) @j & #j < #i)"
+
+lemma execution_single_use:
+  "All pub record model nonce job epoch #i #j.
+    Executed(pub,record,model,nonce,job,epoch) @i
+    & Executed(pub,record,model,nonce,job,epoch) @j
+    ==> #i = #j"
+
+lemma no_execution_after_revocation:
+  "All pub record model nonce job epoch #r #e.
+    Revoked(pub,record,model,epoch) @r
+    & Executed(pub,record,model,nonce,job,epoch) @e
+    ==> #e < #r"
+
+lemma revocation_trace_exists:
+  exists-trace
+  "Ex pub record model epoch #r. Revoked(pub,record,model,epoch) @r"
+
+lemma legitimate_execution_exists:
+  exists-trace
+  "Ex pub record model nonce job epoch #e.
+    Executed(pub,record,model,nonce,job,epoch) @e"
+
+end

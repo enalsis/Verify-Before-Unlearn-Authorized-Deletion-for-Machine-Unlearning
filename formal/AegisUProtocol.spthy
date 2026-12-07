@@ -1,0 +1,69 @@
+theory AegisUProtocol
+begin
+/* Dolev-Yao symbolic model. Trusted record-to-key binding and honest
+   training-provenance attestations are assumptions. Signatures are symbolic.
+   Replay/at-most-once is modeled by a linear one-use token stored by the
+   admission service, not by an attacker-controlled nonce database. */
+builtins: signing, hashing
+
+rule Register:
+  [ Fr(~usk), Fr(~ask), Fr(~record), Fr(~model) ]
+  -->
+  [ !UserKey(~usk), !AdmissionKey(~ask),
+    !Authorized(pk(~usk),~record,~model),
+    Out(pk(~usk)), Out(pk(~ask)) ]
+
+rule SignedSubmission:
+  [ !UserKey(usk), !Authorized(pk(usk),record,model), Fr(~nonce) ]
+  --[ Submitted(pk(usk),record,model,~nonce) ]->
+  [ Out(<pk(usk),record,model,~nonce,
+          sign(<pk(usk),record,model,~nonce>,usk)>),
+    Outstanding(pk(usk),record,model,~nonce) ]
+
+/* The admission service rechecks the signature and authorization, and
+   consumes an internal outstanding-request token. In practice that token
+   must be backed by an atomic durable nonce/authorization-state store. */
+rule Admit:
+  [ In(<pub,record,model,nonce,sig>),
+    Outstanding(pub,record,model,nonce),
+    !Authorized(pub,record,model), !AdmissionKey(ask), Fr(~job) ]
+  --[ Eq(verify(sig,<pub,record,model,nonce>,pub),true),
+      Admitted(pub,record,model,nonce,~job) ]->
+  [ Out(<~job,sign(<pub,record,model,nonce,~job>,ask)>),
+    ExecuteToken(pub,record,model,nonce,~job) ]
+
+rule Execute:
+  [ ExecuteToken(pub,record,model,nonce,job) ]
+  --[ Executed(pub,record,model,nonce,job) ]-> []
+
+restriction Equality:
+  "All x y #i. Eq(x,y) @i ==> x = y"
+
+lemma admission_has_submission:
+  "All pub record model nonce job #i.
+     Admitted(pub,record,model,nonce,job) @i
+       ==> (Ex #j. Submitted(pub,record,model,nonce) @j & #j < #i)"
+
+lemma execution_has_admission:
+  "All pub record model nonce job #i.
+     Executed(pub,record,model,nonce,job) @i
+       ==> (Ex #j. Admitted(pub,record,model,nonce,job) @j & #j < #i)"
+
+lemma admission_injective_per_nonce:
+  "All pub record model nonce job1 job2 #i #j.
+     Admitted(pub,record,model,nonce,job1) @i
+       & Admitted(pub,record,model,nonce,job2) @j
+       ==> #i = #j"
+
+lemma execution_single_use:
+  "All pub record model nonce job #i #j.
+     Executed(pub,record,model,nonce,job) @i
+       & Executed(pub,record,model,nonce,job) @j
+       ==> #i = #j"
+
+lemma executable_trace_exists:
+  exists-trace
+  "Ex pub record model nonce job #i.
+     Executed(pub,record,model,nonce,job) @i"
+
+end

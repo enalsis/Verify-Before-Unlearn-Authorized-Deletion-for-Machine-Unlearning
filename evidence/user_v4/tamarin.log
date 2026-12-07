@@ -1,0 +1,283 @@
+$ /home/linuxbrew/.linuxbrew/bin/tamarin-prover --prove --heuristic=s AegisUProtocol.spthy
+
+theory AegisUProtocol
+
+begin
+
+// Function signature and definition of the equational theory E
+
+functions: fst/1, h/1, pair/2, pk/1, sign/2, snd/1, true/0, verify/3
+equations:
+    fst(<x.1, x.2>) = x.1,
+    snd(<x.1, x.2>) = x.2,
+    verify(sign(x.1, x.2), x.1, pk(x.2)) = true
+
+rule (modulo E) Register:
+   [ Fr( ~usk ), Fr( ~ask ), Fr( ~record ), Fr( ~model ) ]
+  -->
+   [
+   !UserKey( ~usk ), !AdmissionKey( ~ask ),
+   !Authorized( pk(~usk), ~record, ~model ), Out( pk(~usk) ),
+   Out( pk(~ask) )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) SignedSubmission:
+   [ !UserKey( usk ), !Authorized( pk(usk), record, model ), Fr( ~nonce ) ]
+  --[ Submitted( pk(usk), record, model, ~nonce ) ]->
+   [
+   Out( <pk(usk), record, model, ~nonce, 
+         sign(<pk(usk), record, model, ~nonce>, usk)>
+   ),
+   Outstanding( pk(usk), record, model, ~nonce )
+   ]
+
+  /* has exactly the trivial AC variant */
+
+rule (modulo E) Admit:
+   [
+   In( <pub, record, model, nonce, sig> ),
+   Outstanding( pub, record, model, nonce ),
+   !Authorized( pub, record, model ), !AdmissionKey( ask ), Fr( ~job )
+   ]
+  --[
+  Eq( verify(sig, <pub, record, model, nonce>, pub), true ),
+  Admitted( pub, record, model, nonce, ~job )
+  ]->
+   [
+   Out( <~job, sign(<pub, record, model, nonce, ~job>, ask)> ),
+   ExecuteToken( pub, record, model, nonce, ~job )
+   ]
+
+  /*
+  rule (modulo AC) Admit:
+     [
+     In( <pub, record, model, nonce, sig> ),
+     Outstanding( pub, record, model, nonce ),
+     !Authorized( pub, record, model ), !AdmissionKey( ask ), Fr( ~job )
+     ]
+    --[ Eq( z, true ), Admitted( pub, record, model, nonce, ~job ) ]->
+     [
+     Out( <~job, sign(<pub, record, model, nonce, ~job>, ask)> ),
+     ExecuteToken( pub, record, model, nonce, ~job )
+     ]
+    variants (modulo AC)
+    1. model = model.9
+       nonce = nonce.9
+       pub   = pub.9
+       record
+             = record.9
+       sig   = sig.9
+       z     = verify(sig.9, <pub.9, record.9, model.9, nonce.9>, pub.9)
+    
+    2. model = x.9
+       nonce = x.10
+       pub   = pk(x.11)
+       record
+             = x.12
+       sig   = sign(<pk(x.11), x.12, x.9, x.10>, x.11)
+       z     = true
+  */
+
+rule (modulo E) Execute:
+   [ ExecuteToken( pub, record, model, nonce, job ) ]
+  --[ Executed( pub, record, model, nonce, job ) ]->
+   [ ]
+
+  /* has exactly the trivial AC variant */
+
+restriction Equality:
+  "∀ x y #i. (Eq( x, y ) @ #i) ⇒ (x = y)"
+  // safety formula
+
+  /*
+  expanded formula:
+  "∀ x y #i. (Eq( x, y ) @ #i) ⇒ (x = y)"
+  */
+
+lemma admission_has_submission:
+  all-traces
+  "∀ pub record model nonce job #i.
+    (Admitted( pub, record, model, nonce, job ) @ #i) ⇒
+    (∃ #j. (Submitted( pub, record, model, nonce ) @ #j) ∧ (#j < #i))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ pub record model nonce job #i.
+  (Admitted( pub, record, model, nonce, job ) @ #i)
+ ∧
+  ∀ #j. (Submitted( pub, record, model, nonce ) @ #j) ⇒ ¬(#j < #i)"
+*/
+simplify
+solve( Outstanding( pk(x), record, model, nonce ) ▶₁ #i )
+  case SignedSubmission
+  by contradiction /* from formulas */
+qed
+
+lemma execution_has_admission:
+  all-traces
+  "∀ pub record model nonce job #i.
+    (Executed( pub, record, model, nonce, job ) @ #i) ⇒
+    (∃ #j. (Admitted( pub, record, model, nonce, job ) @ #j) ∧ (#j < #i))"
+/*
+guarded formula characterizing all counter-examples:
+"∃ pub record model nonce job #i.
+  (Executed( pub, record, model, nonce, job ) @ #i)
+ ∧
+  ∀ #j. (Admitted( pub, record, model, nonce, job ) @ #j) ⇒ ¬(#j < #i)"
+*/
+simplify
+solve( ExecuteToken( pub, record, model, nonce, job ) ▶₀ #i )
+  case Admit
+  by contradiction /* from formulas */
+qed
+
+lemma admission_injective_per_nonce:
+  all-traces
+  "∀ pub record model nonce job1 job2 #i #j.
+    ((Admitted( pub, record, model, nonce, job1 ) @ #i) ∧
+     (Admitted( pub, record, model, nonce, job2 ) @ #j)) ⇒
+    (#i = #j)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ pub record model nonce job1 job2 #i #j.
+  (Admitted( pub, record, model, nonce, job1 ) @ #i) ∧
+  (Admitted( pub, record, model, nonce, job2 ) @ #j)
+ ∧
+  ¬(#i = #j)"
+*/
+simplify
+solve( (#i < #j)  ∥ (#j < #i) )
+  case case_1
+  solve( Outstanding( pk(x), record, model, nonce ) ▶₁ #i )
+    case SignedSubmission
+    solve( !Authorized( pk(~usk), ~record, ~model ) ▶₂ #i )
+      case Register
+      solve( !AdmissionKey( ask ) ▶₃ #i )
+        case Register
+        solve( Outstanding( pk(~usk), ~record, ~model, ~nonce ) ▶₁ #j )
+          case SignedSubmission
+          by contradiction /* cyclic */
+        qed
+      qed
+    qed
+  qed
+next
+  case case_2
+  solve( Outstanding( pk(x), record, model, nonce ) ▶₁ #i )
+    case SignedSubmission
+    solve( !Authorized( pk(~usk), ~record, ~model ) ▶₂ #i )
+      case Register
+      solve( !AdmissionKey( ask ) ▶₃ #i )
+        case Register
+        solve( Outstanding( pk(~usk), ~record, ~model, ~nonce ) ▶₁ #j )
+          case SignedSubmission
+          by contradiction /* cyclic */
+        qed
+      qed
+    qed
+  qed
+qed
+
+lemma execution_single_use:
+  all-traces
+  "∀ pub record model nonce job #i #j.
+    ((Executed( pub, record, model, nonce, job ) @ #i) ∧
+     (Executed( pub, record, model, nonce, job ) @ #j)) ⇒
+    (#i = #j)"
+/*
+guarded formula characterizing all counter-examples:
+"∃ pub record model nonce job #i #j.
+  (Executed( pub, record, model, nonce, job ) @ #i) ∧
+  (Executed( pub, record, model, nonce, job ) @ #j)
+ ∧
+  ¬(#i = #j)"
+*/
+simplify
+solve( (#i < #j)  ∥ (#j < #i) )
+  case case_1
+  solve( ExecuteToken( pub, record, model, nonce, job ) ▶₀ #i )
+    case Admit
+    solve( ExecuteToken( pk(~usk), ~record, ~model, ~nonce, ~job ) ▶₀ #j )
+      case Admit
+      by contradiction /* cyclic */
+    qed
+  qed
+next
+  case case_2
+  solve( ExecuteToken( pub, record, model, nonce, job ) ▶₀ #i )
+    case Admit
+    solve( ExecuteToken( pk(~usk), ~record, ~model, ~nonce, ~job ) ▶₀ #j )
+      case Admit
+      by contradiction /* cyclic */
+    qed
+  qed
+qed
+
+lemma executable_trace_exists:
+  exists-trace
+  "∃ pub record model nonce job #i.
+    Executed( pub, record, model, nonce, job ) @ #i"
+/*
+guarded formula characterizing all satisfying traces:
+"∃ pub record model nonce job #i.
+  (Executed( pub, record, model, nonce, job ) @ #i)"
+*/
+simplify
+solve( ExecuteToken( pub, record, model, nonce, job ) ▶₀ #i )
+  case Admit
+  solve( !KU( ~record ) @ #vk.3 )
+    case SignedSubmission
+    solve( !KU( ~model ) @ #vk.5 )
+      case SignedSubmission
+      solve( !KU( ~nonce ) @ #vk.7 )
+        case SignedSubmission
+        solve( !KU( sign(<pk(~usk), ~record, ~model, ~nonce>, ~usk) ) @ #vk.8 )
+          case SignedSubmission
+          solve( !KU( pk(~usk) ) @ #vk.8 )
+            case Register
+            SOLVED // trace found
+          qed
+        qed
+      qed
+    qed
+  qed
+qed
+
+/* All wellformedness checks were successful. */
+
+/*
+Generated from:
+Tamarin version 1.12.0
+Maude version 3.5.1
+Git revision: UNKNOWN, branch: UNKNOWN
+Compiled at: 2026-03-08 10:05:47.616272992 UTC
+*/
+
+end
+
+==============================================================================
+summary of summaries:
+
+analyzed: AegisUProtocol.spthy
+
+  processing time: 0.75s
+  
+  admission_has_submission (all-traces): verified (3 steps)
+  execution_has_admission (all-traces): verified (3 steps)
+  admission_injective_per_nonce (all-traces): verified (12 steps)
+  execution_single_use (all-traces): verified (8 steps)
+  executable_trace_exists (exists-trace): verified (8 steps)
+
+==============================================================================
+
+maude tool: 'maude'
+ checking version: 3.5.1. OK.
+ checking installation: OK.
+[Theory AegisUProtocol] Theory loaded
+[Theory AegisUProtocol] Theory translated
+[Theory AegisUProtocol] Derivation checks started
+[Theory AegisUProtocol] Derivation checks ended
+[Theory AegisUProtocol] Theory closed
+[Saturating Sources] Step 1 (Max 5)
+[Saturating Sources] Done

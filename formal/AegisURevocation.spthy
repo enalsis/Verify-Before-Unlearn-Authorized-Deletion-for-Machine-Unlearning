@@ -1,0 +1,124 @@
+theory AegisURevocation
+begin
+/* V6.1: finite per-request authorization epoch, unbounded parallel epochs.
+   The scope is ONE deletion approval per authorization epoch, matching the
+   V6 gated driver (one deletion per model version). Honest key generation,
+   provenance, and ownership registration remain trusted assumptions.
+
+   This eliminates the unbounded AuthState -> AuthState proof-search cycle in
+   the legacy theory, WITHOUT permitting execution after a revocation event.
+   Executing and revoking an approval race to CONSUME THE SAME LINEAR FACT.
+   A newly authorized request must use a fresh epoch via Register.
+*/
+builtins: signing, hashing
+
+rule Register:
+  [ Fr(~usk), Fr(~ask), Fr(~record), Fr(~model), Fr(~epoch) ]
+  -->
+  [ !UserKey(~usk), !AdmissionKey(~ask),
+    !Owner(pk(~usk),~record,~model),
+    !Provenance(~record,~model),
+    AuthorizationOpen(pk(~usk),~record,~model,~epoch),
+    Out(pk(~usk)), Out(pk(~ask)) ]
+
+rule SignedSubmission:
+  [ !UserKey(usk), !Owner(pk(usk),record,model), Fr(~nonce) ]
+  --[ Submitted(pk(usk),record,model,~nonce) ]->
+  [ Out(<pk(usk),record,model,~nonce,
+          sign(<pk(usk),record,model,~nonce>,usk)>),
+    Outstanding(pk(usk),record,model,~nonce) ]
+
+/* Admission atomically consumes the OPEN authorization state. Only one
+   approved operation can be created from this epoch. */
+rule Admit:
+  [ In(<pub,record,model,nonce,sig>),
+    Outstanding(pub,record,model,nonce),
+    AuthorizationOpen(pub,record,model,epoch),
+    !Owner(pub,record,model), !Provenance(record,model),
+    !AdmissionKey(ask), Fr(~job) ]
+  --[ Eq(verify(sig,<pub,record,model,nonce>,pub),true),
+      Admitted(pub,record,model,nonce,~job,epoch) ]->
+  [ Approved(pub,record,model,nonce,~job,epoch),
+    Out(<~job,sign(<pub,record,model,nonce,~job,epoch>,ask)>) ]
+
+/* Revocation before admission consumes AuthorizationOpen; it cannot
+   coexist with an Admit for the same authorization epoch. */
+rule RevokeBeforeAdmission:
+  [ AuthorizationOpen(pub,record,model,epoch) ]
+  --[ Revoked(pub,record,model,epoch) ]-> []
+
+/* Revocation after admission consumes Approved; the signed certificate
+   can still be on the network, but cannot authorize execution. */
+rule RevokeAfterAdmission:
+  [ Approved(pub,record,model,nonce,job,epoch) ]
+  --[ Revoked(pub,record,model,epoch) ]-> []
+
+/* Actual execution consumes Approved and checks the signed certificate. */
+rule Execute:
+  [ In(<job,certsig>),
+    Approved(pub,record,model,nonce,job,epoch),
+    !AdmissionKey(ask) ]
+  --[ Eq(verify(certsig,<pub,record,model,nonce,job,epoch>,pk(ask)),true),
+      Executed(pub,record,model,nonce,job,epoch) ]->
+  [ Completed(pub,record,model,epoch) ]
+
+/* Revocation can also occur after a completed execution. The ordering
+   theorem is therefore non-vacuous: BOTH action facts can occur, but only
+   with execution preceding revocation. */
+rule RevokeAfterExecution:
+  [ Completed(pub,record,model,epoch) ]
+  --[ Revoked(pub,record,model,epoch) ]-> []
+
+restriction Equality:
+  "All x y #i. Eq(x,y) @i ==> x = y"
+
+lemma admission_has_submission:
+  "All pub record model nonce job epoch #i.
+    Admitted(pub,record,model,nonce,job,epoch) @i
+    ==> (Ex #j. Submitted(pub,record,model,nonce) @j & #j < #i)"
+
+lemma execution_has_admission:
+  "All pub record model nonce job epoch #i.
+    Executed(pub,record,model,nonce,job,epoch) @i
+    ==> (Ex #j. Admitted(pub,record,model,nonce,job,epoch) @j & #j < #i)"
+
+lemma admission_injective_per_epoch:
+  "All pub record model nonce1 nonce2 job1 job2 epoch #i #j.
+    Admitted(pub,record,model,nonce1,job1,epoch) @i
+    & Admitted(pub,record,model,nonce2,job2,epoch) @j
+    ==> #i = #j"
+
+lemma execution_single_use:
+  "All pub record model nonce job epoch #i #j.
+    Executed(pub,record,model,nonce,job,epoch) @i
+    & Executed(pub,record,model,nonce,job,epoch) @j
+    ==> #i = #j"
+
+lemma no_execution_after_revocation:
+  "All pub record model nonce job epoch #r #e.
+    Revoked(pub,record,model,epoch) @r
+    & Executed(pub,record,model,nonce,job,epoch) @e
+    ==> #e < #r"
+
+lemma revocation_trace_exists:
+  exists-trace
+  "Ex pub record model epoch #r. Revoked(pub,record,model,epoch) @r"
+
+lemma post_admission_revocation_exists:
+  exists-trace
+  "Ex pub record model nonce job epoch #a #r.
+    Admitted(pub,record,model,nonce,job,epoch) @a
+    & Revoked(pub,record,model,epoch) @r & #a < #r"
+
+lemma execution_then_revocation_exists:
+  exists-trace
+  "Ex pub record model nonce job epoch #e #r.
+    Executed(pub,record,model,nonce,job,epoch) @e
+    & Revoked(pub,record,model,epoch) @r & #e < #r"
+
+lemma legitimate_execution_exists:
+  exists-trace
+  "Ex pub record model nonce job epoch #e.
+    Executed(pub,record,model,nonce,job,epoch) @e"
+
+end

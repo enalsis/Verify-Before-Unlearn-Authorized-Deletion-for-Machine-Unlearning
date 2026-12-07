@@ -1,0 +1,37 @@
+theory AegisU_Auth
+begin
+/* Symbolic core of the signature-bound admission protocol. Explicitly assumes
+   immutable issuer keys and authenticated training provenance facts. This model
+   is NOT a mechanized result until Tamarin succeeds on this .spthy file. */
+builtins: signing, hashing
+
+rule RegisterAuthority:
+  [ Fr(~skA), Fr(~skU), Fr(~record), Fr(~model) ]
+  -->
+  [ !AuthorityKey(~skA), !UserKey(~skU), !Registered(~record,~model,pk(~skU)),
+    Out(pk(~skA)), Out(pk(~skU)) ]
+
+rule IssueRequest:
+  [ !UserKey(skU), !Registered(record,model,pk(skU)), Fr(~nonce) ]
+  --[ HonestRequest(pk(skU),record,model,~nonce) ]->
+  [ Out(<pk(skU),record,model,~nonce,sign(<record,model,~nonce>,skU)>),
+    RequestSent(pk(skU),record,model,~nonce) ]
+
+rule AdmitRequest:
+  [ In(<pub,record,model,nonce,sig>),
+    !Registered(record,model,pub), !AuthorityKey(skA),
+    Fr(~job) ]
+  --[ Eq(verify(sig,<record,model,nonce>,pub),true),
+      Admit(pub,record,model,nonce,~job) ]->
+  [ Out(sign(<pub,record,model,nonce,~job>,skA)),
+    AdmissionTicket(pub,record,model,nonce,~job) ]
+
+restriction CheckSignature:
+  "All x y #i. Eq(x,y) @i ==> x = y"
+
+lemma accepted_request_previously_sent:
+  "All pub record model nonce job #i.
+    Admit(pub,record,model,nonce,job) @i
+    ==> (Ex #j. HonestRequest(pub,record,model,nonce) @j & #j < #i)"
+
+end

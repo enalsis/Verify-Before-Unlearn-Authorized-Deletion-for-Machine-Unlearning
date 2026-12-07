@@ -1,0 +1,27 @@
+$ /home/adil/anaconda3/bin/python bounded_model.py
+
+{
+  "correct_protocol": {
+    "safe": true,
+    "states": 42,
+    "transitions": 57,
+    "violations": [],
+    "counterexample": null
+  },
+  "unsafe_mutant": {
+    "safe": false,
+    "states": 44,
+    "transitions": 59,
+    "violations": [
+      "execution_after_revocation"
+    ],
+    "counterexample": [
+      "submit(auth=True,member=True,target=0,epoch=1)",
+      "admit",
+      "revoke",
+      "execute"
+    ]
+  },
+  "scope": "exhaustive finite state abstraction; assumes ideal signature and provenance checks"
+}
+
